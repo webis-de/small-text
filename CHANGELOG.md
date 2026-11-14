@@ -24,6 +24,7 @@ On the other hand, this also allowed us to deal with further issues that contain
 - Datasets
   - Validation has been added to prevent TextDataset objects from containing None items (instead of str) either during initialization or when setting the x property. ([#73](https://github.com/webis-de/small-text/pull/73))
 - Classification:
+  - Added `LSTMClassifier`, backed by a PyTorch LSTM model, including pooled and gradient embeddings. ([#67](https://github.com/webis-de/small-text/issues/67))
   - All PyTorch-classifiers (KimCNN, TransformerBasedClassification, SetFitClassification) now support `torch.compile()` which can be enabled on demand. (Requires PyTorch >= 2.0.0). 
   - KimCNNClassifier and TransformerBasedClassification now accept a `clip_grad_norm` argument to configure gradient clipping (defaults 3 and 1.0, as before).
   - All PyTorch-classifiers now support Automatic Mixed Precision.
