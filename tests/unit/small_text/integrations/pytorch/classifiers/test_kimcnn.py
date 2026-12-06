@@ -43,6 +43,7 @@ class KimCNNTest(unittest.TestCase):
         self.assertIsNone(classifier.optimizer)
         self.assertIsNone(classifier.scheduler)
         self.assertEqual(0.001, classifier.lr)
+        self.assertEqual(3, classifier.clip_grad_norm)
         self.assertEqual(60, classifier.max_seq_len)
         self.assertEqual(100, classifier.out_channels)
         self.assertEqual(0, classifier.filter_padding)
@@ -67,6 +68,7 @@ class KimCNNTest(unittest.TestCase):
         out_channels = 80
         filter_padding = 0
         dropout = 0.4
+        clip_grad_norm = 0.5
         validation_set_size = 0.15
         embedding_matrix = np.random.rand(5, 10)
         padding_idx = 1
@@ -79,6 +81,7 @@ class KimCNNTest(unittest.TestCase):
                                       predict_batch_size=predict_batch_size,
                                       max_seq_len=max_seq_len, out_channels=out_channels,
                                       filter_padding=filter_padding, dropout=dropout,
+                                      clip_grad_norm=clip_grad_norm,
                                       validation_set_size=validation_set_size,
                                       embedding_matrix=embedding_matrix, padding_idx=padding_idx,
                                       class_weight=class_weight, amp_args=amp_args,
@@ -97,6 +100,7 @@ class KimCNNTest(unittest.TestCase):
         self.assertEqual(out_channels, classifier.out_channels)
         self.assertEqual(filter_padding, classifier.filter_padding)
         self.assertEqual(dropout, classifier.dropout)
+        self.assertEqual(clip_grad_norm, classifier.clip_grad_norm)
         self.assertEqual(validation_set_size, classifier.validation_set_size)
         np.testing.assert_equal(embedding_matrix, classifier.embedding_matrix)
         self.assertEqual(padding_idx, classifier.padding_idx)
@@ -279,3 +283,26 @@ class KimCNNTest(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, 'Weights must be greater zero.'):
             classifier.fit(train_set, validation_set=validation_set, weights=weights)
+
+    def test_fit_uses_configured_clip_grad_norm(self):
+        train_set = random_text_classification_dataset(10)
+        classifier = self._get_clf()
+        classifier.clip_grad_norm = 0.7
+
+        with patch('torch.nn.utils.clip_grad_norm_') as clip_mock:
+            classifier.fit(train_set)
+
+        self.assertTrue(clip_mock.called)
+        for call in clip_mock.call_args_list:
+            self.assertEqual(0.7, call[0][1])
+
+    def test_fit_uses_default_clip_grad_norm(self):
+        train_set = random_text_classification_dataset(10)
+        classifier = self._get_clf()
+
+        with patch('torch.nn.utils.clip_grad_norm_') as clip_mock:
+            classifier.fit(train_set)
+
+        self.assertTrue(clip_mock.called)
+        for call in clip_mock.call_args_list:
+            self.assertEqual(3, call[0][1])

@@ -285,7 +285,8 @@ class TransformerBasedClassification(TransformerBasedEmbeddingMixin, PytorchClas
                  class_weight=None,
                  amp_args=None,
                  verbosity=VERBOSITY_MORE_VERBOSE,
-                 cache_dir='.active_learning_lib_cache/'):
+                 cache_dir='.active_learning_lib_cache/',
+                 clip_grad_norm=1.0):
         """
         Parameters
         ----------
@@ -300,6 +301,8 @@ class TransformerBasedClassification(TransformerBasedEmbeddingMixin, PytorchClas
             Epochs to train.
         lr : float, default=2e-5
             Learning rate.
+        clip_grad_norm : float, default=1.0
+            Maximum norm of the gradients for gradient clipping during training.
         validation_set_size : float, default=0.1
             The size of the validation set as a fraction of the training set.
         validations_per_epoch : int, default=1
@@ -337,6 +340,7 @@ class TransformerBasedClassification(TransformerBasedEmbeddingMixin, PytorchClas
         self.num_classes = num_classes
         self.num_epochs = num_epochs
         self.lr = lr
+        self.clip_grad_norm = clip_grad_norm
 
         self.criterion = None
         self.optimizer = None
@@ -612,7 +616,7 @@ class TransformerBasedClassification(TransformerBasedEmbeddingMixin, PytorchClas
         scaler.scale(loss).backward()
         scaler.unscale_(optimizer)
 
-        torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
+        torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.clip_grad_norm)
 
         scaler.step(optimizer)
         scaler.update()

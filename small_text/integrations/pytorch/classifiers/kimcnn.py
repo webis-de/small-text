@@ -238,7 +238,8 @@ class KimCNNClassifier(KimCNNEmbeddingMixin, PytorchClassifier):
                  class_weight=None,
                  amp_args=None,
                  compile_model=False,
-                 verbosity=VERBOSITY_MORE_VERBOSE):
+                 verbosity=VERBOSITY_MORE_VERBOSE,
+                 clip_grad_norm=3):
         """
         num_classes : int
             Number of classes.
@@ -257,6 +258,8 @@ class KimCNNClassifier(KimCNNEmbeddingMixin, PytorchClassifier):
             Batch size during prediction.
         lr : float, default=2e-5
             Learning rate.
+        clip_grad_norm : float, default=3
+            Maximum norm of the gradients for gradient clipping during training.
         max_seq_len : int
             Maximum sequence length.
         out_channels : int
@@ -304,6 +307,7 @@ class KimCNNClassifier(KimCNNEmbeddingMixin, PytorchClassifier):
         self.num_classes = num_classes
         self.num_epochs = num_epochs
         self.lr = lr
+        self.clip_grad_norm = clip_grad_norm
 
         self.criterion = None
         self.optimizer = None
@@ -521,7 +525,7 @@ class KimCNNClassifier(KimCNNEmbeddingMixin, PytorchClassifier):
         scaler.scale(loss).backward()
         scaler.unscale_(optimizer)
 
-        torch.nn.utils.clip_grad_norm_(self.model.parameters(), 3)
+        torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.clip_grad_norm)
 
         scaler.step(optimizer)
         scaler.update()
