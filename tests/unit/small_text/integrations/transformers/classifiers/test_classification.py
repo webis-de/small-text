@@ -6,7 +6,7 @@ import small_text
 import numpy as np
 
 from importlib import reload
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from small_text.base import LABEL_UNLABELED
 from small_text.integrations.pytorch.exceptions import PytorchNotFoundError
@@ -273,6 +273,7 @@ class TestTransformerBasedClassification(unittest.TestCase):
         self.assertFalse(classifier.multi_label)
         self.assertEqual(10, classifier.num_epochs)
         self.assertEqual(2e-5, classifier.lr)
+        self.assertEqual(1.0, classifier.clip_grad_norm)
         self.assertIsNone(classifier.criterion)
         self.assertEqual(0.1, classifier.validation_set_size)
         self.assertEqual(1, classifier.validations_per_epoch)
@@ -288,6 +289,7 @@ class TestTransformerBasedClassification(unittest.TestCase):
         multi_label = False
         num_epochs = 20
         lr = 1e-5
+        clip_grad_norm = 0.25
         validation_set_size = 0.05
         validations_per_epoch = 5
         device = 'cuda'
@@ -301,6 +303,7 @@ class TestTransformerBasedClassification(unittest.TestCase):
             num_classes,
             num_epochs=num_epochs,
             lr=lr,
+            clip_grad_norm=clip_grad_norm,
             validation_set_size=validation_set_size,
             validations_per_epoch=validations_per_epoch,
             device=device,
@@ -314,6 +317,7 @@ class TestTransformerBasedClassification(unittest.TestCase):
         self.assertEqual(multi_label, classifier.multi_label)
         self.assertEqual(num_epochs, classifier.num_epochs)
         self.assertEqual(lr, classifier.lr)
+        self.assertEqual(clip_grad_norm, classifier.clip_grad_norm)
         self.assertEqual(validation_set_size, classifier.validation_set_size)
         self.assertEqual(validations_per_epoch, classifier.validations_per_epoch)
         self.assertEqual(device, classifier.device)
@@ -435,6 +439,30 @@ class TestTransformerBasedClassification(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, 'Weights must be greater zero.'):
             classifier.fit(dataset, weights=weights)
+
+    def test_train_backward_uses_configured_clip_grad_norm(self):
+        model_args = TransformerModelArguments('bert-base-uncased')
+        classifier = TransformerBasedClassification(model_args, 2, clip_grad_norm=0.25)
+        classifier.model = MagicMock()
+        scaler = MagicMock()
+        loss = MagicMock()
+
+        with patch('torch.nn.utils.clip_grad_norm_') as clip_mock:
+            classifier._train_backward(loss, MagicMock(), scaler)
+
+        clip_mock.assert_called_once_with(classifier.model.parameters(), 0.25)
+
+    def test_train_backward_uses_default_clip_grad_norm(self):
+        model_args = TransformerModelArguments('bert-base-uncased')
+        classifier = TransformerBasedClassification(model_args, 2)
+        classifier.model = MagicMock()
+        scaler = MagicMock()
+        loss = MagicMock()
+
+        with patch('torch.nn.utils.clip_grad_norm_') as clip_mock:
+            classifier._train_backward(loss, MagicMock(), scaler)
+
+        clip_mock.assert_called_once_with(classifier.model.parameters(), 1.0)
 
     def test_fit_with_optimizer_and_scheduler(self):
         dataset = random_transformer_dataset(10)
