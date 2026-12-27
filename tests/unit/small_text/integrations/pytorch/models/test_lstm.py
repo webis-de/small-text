@@ -18,7 +18,7 @@ class LSTMTest(unittest.TestCase):
         model = LSTM(20, 5, num_classes=3, hidden_size=7, dropout=0.0)
         inputs = torch.tensor([[1, 2, 3, 0, 0], [4, 5, 6, 7, 8]])
 
-        logits = model(inputs)
+        logits = model(inputs, torch.tensor([3, 5]))
 
         self.assertEqual((2, 3), logits.shape)
         self.assertEqual(7, model.fc.in_features)
@@ -48,8 +48,9 @@ class LSTMTest(unittest.TestCase):
                      bidirectional=True, dropout=0.0)
         inputs = torch.tensor([[1, 2, 3, 0, 0], [4, 5, 6, 7, 8]])
 
-        pooled = model._forward_pooled(inputs)
-        logits = model(inputs)
+        lengths = torch.tensor([3, 5])
+        pooled = model._forward_pooled(inputs, lengths)
+        logits = model(inputs, lengths)
 
         self.assertEqual((2, hidden_size * 2), pooled.shape)
         self.assertEqual(hidden_size * 2, model.fc.in_features)
@@ -62,7 +63,7 @@ class LSTMTest(unittest.TestCase):
                 model.eval()
                 inputs = torch.tensor([[1, 2, 0, 0, 0], [3, 4, 5, 6, 0]])
 
-                pooled = model._forward_pooled(inputs)
+                pooled = model._forward_pooled(inputs, torch.tensor([2, 4]))
                 embedded = model.embedding(inputs[0, :2]).unsqueeze(0)
                 sequence_outputs, (expected_hidden, cell_states) = model.lstm(embedded)
                 if bidirectional:
@@ -72,3 +73,14 @@ class LSTMTest(unittest.TestCase):
 
                 self.assertTrue(torch.allclose(expected, pooled[0]))
                 self.assertEqual((2, 8 if bidirectional else 4), pooled.shape)
+
+    def test_pooled_representation_uses_provided_lengths(self):
+        model = LSTM(20, 5, hidden_size=4, dropout=0.0)
+        model.eval()
+        inputs = torch.tensor([[1, 0, 2, 0, 0]])
+
+        pooled = model._forward_pooled(inputs, torch.tensor([3]))
+        embedded = model.embedding(inputs[:, :3])
+        _, (expected_hidden, _) = model.lstm(embedded)
+
+        self.assertTrue(torch.allclose(expected_hidden[-1], pooled))
