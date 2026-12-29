@@ -60,9 +60,6 @@ def lstm_collate_fn(batch, multi_label=None, num_classes=None, use_sample_weight
                               for entry in batch])
     text = torch.stack([prepare_tensor(entry[PytorchTextClassificationDataset.INDEX_TEXT])
                         for entry in batch], 0)
-    lengths = torch.tensor([min(entry[PytorchTextClassificationDataset.INDEX_TEXT].size(0),
-                                max_seq_len)
-                            for entry in batch])
 
     if use_sample_weights:
         weights = torch.tensor([entry[-1]
@@ -70,7 +67,7 @@ def lstm_collate_fn(batch, multi_label=None, num_classes=None, use_sample_weight
     else:
         weights = torch.ones(text.size(0), device=text.device)
 
-    return text, label, weights, lengths
+    return text, label, weights
 
 
 class LSTMEmbeddingMixin(EmbeddingMixin):
@@ -152,15 +149,15 @@ class LSTMEmbeddingMixin(EmbeddingMixin):
         return np.array(tensors, dtype=np.float32)
 
     def _create_embeddings(self, batch, embedding_method='pooled', module_selector=lambda x: x['fc']):
-        text, *_, lengths = batch
+        text, *_ = batch
 
         text = text.to(self.device)
 
         if embedding_method == self.EMBEDDING_METHOD_POOLED:
-            embeddings = self.model._forward_pooled(text, lengths)
+            embeddings = self.model._forward_pooled(text)
             logits = self.model._dropout_and_fc(embeddings)
         elif embedding_method == self.EMBEDDING_METHOD_GRADIENT:
-            best_label, logits = self._get_best_and_softmax(text, lengths)
+            best_label, logits = self._get_best_and_softmax(text)
             embeddings = self._create_gradient_embedding(best_label, logits, module_selector, text)
         else:
             raise ValueError(f'Invalid embedding method: {embedding_method}')
@@ -171,11 +168,11 @@ class LSTMEmbeddingMixin(EmbeddingMixin):
 
         return text.size(0), logits, embeddings
 
-    def _get_best_and_softmax(self, text, lengths):
+    def _get_best_and_softmax(self, text):
 
         self.model.zero_grad()
 
-        logits = self.model(text, lengths)
+        logits = self.model(text)
 
         sm = F.softmax(logits, dim=1)
         with torch.no_grad():
@@ -498,10 +495,10 @@ class LSTMClassifier(LSTMEmbeddingMixin, PytorchClassifier):
         train_iter = dataloader(data, self.train_batch_size,
                                 self._create_collate_fn(use_sample_weights=weights is not None))
 
-        for text, cls, weight, lengths in train_iter:
+        for text, cls, weight in train_iter:
             with torch.autocast(enabled=amp_args.use_amp, device_type=amp_args.device_type,
                                 dtype=amp_args.dtype):
-                loss, acc = self._train_single_batch(text, cls, weight, lengths, optimizer, scaler)
+                loss, acc = self._train_single_batch(text, cls, weight, optimizer, scaler)
                 scheduler.step()
 
                 train_loss += loss.detach() * text.size(0)
@@ -509,12 +506,12 @@ class LSTMClassifier(LSTMEmbeddingMixin, PytorchClassifier):
 
         return train_loss.item() / len(sub_train_), train_acc.item() / len(sub_train_)
 
-    def _train_single_batch(self, text, cls, weight, lengths, optimizer, scaler):
+    def _train_single_batch(self, text, cls, weight, optimizer, scaler):
 
         optimizer.zero_grad()
 
         text, cls, weight = text.to(self.device), cls.to(self.device), weight.to(self.device)
-        output = self.model(text, lengths)
+        output = self.model(text)
 
         loss = self._compute_loss(cls, output)
         loss = loss * weight
@@ -572,11 +569,11 @@ class LSTMClassifier(LSTMEmbeddingMixin, PytorchClassifier):
                 valid_iter = dataloader(validation_set.data, self.predict_batch_size, self._create_collate_fn(),
                                         train=False)
 
-                for x, cls, weight, lengths in valid_iter:
+                for x, cls, weight, *_ in valid_iter:
                     x, cls, weight = x.to(self.device), cls.to(self.device), weight.to(self.device)
 
                     with torch.no_grad():
-                        output = self.model(x, lengths)
+                        output = self.model(x)
                         loss = self._compute_loss(cls, output)
                         loss = loss * weight
                         loss = loss.mean()
@@ -651,11 +648,11 @@ class LSTMClassifier(LSTMEmbeddingMixin, PytorchClassifier):
         predictions = np.empty((dataset_size, self.num_classes), dtype=float)
         offset = 0
 
-        for text, *_, lengths in dataset_iter:
+        for text, *_ in dataset_iter:
             batch_size = text.shape[0]
 
             text = text.to(self.device)
-            output = self.model.forward(text, lengths)
+            output = self.model.forward(text)
 
             predictions[offset:offset+batch_size] = logits_transform(output).to('cpu').numpy()
 
@@ -669,13 +666,12 @@ class LSTMClassifier(LSTMEmbeddingMixin, PytorchClassifier):
         offset = 0
 
         with enable_dropout(self.model):
-            for text, *_, lengths in dataset_iter:
+            for text, *_ in dataset_iter:
                 batch_size = text.shape[0]
                 text = text.to(self.device)
                 text = text.repeat_interleave(dropout_samples, dim=0)
-                lengths = lengths.repeat_interleave(dropout_samples, dim=0)
 
-                output = self.model.forward(text, lengths)
+                output = self.model.forward(text)
 
                 prediction_for_batch = logits_transform(output).reshape(
                     batch_size, dropout_samples, self.num_classes

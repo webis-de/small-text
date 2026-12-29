@@ -228,11 +228,11 @@ class _LSTMClassifierTest(object):
     @staticmethod
     def _get_expected_loss(classifier, dataset):
         collate_fn = classifier._create_collate_fn()
-        text, cls, weights, lengths = collate_fn(dataset.data)
+        text, cls, weights = collate_fn(dataset.data)
 
         classifier.model.eval()
         with torch.no_grad():
-            output = classifier.model(text.to(classifier.device), lengths)
+            output = classifier.model(text.to(classifier.device))
             loss = classifier._compute_loss(cls.to(classifier.device), output)
             return (loss * weights.to(classifier.device)).mean().item()
 

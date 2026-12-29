@@ -121,12 +121,11 @@ class LSTMClassifierTest(unittest.TestCase):
             (torch.tensor([3, 4, 5, 6]), 1),
         ]
 
-        text, labels, weights, lengths = lstm_collate_fn(batch, max_seq_len=3, padding_idx=9)
+        text, labels, weights = lstm_collate_fn(batch, max_seq_len=3, padding_idx=9)
 
         torch.testing.assert_close(text, torch.tensor([[1, 2, 9], [3, 4, 5]]))
         torch.testing.assert_close(labels, torch.tensor([0, 1]))
         torch.testing.assert_close(weights, torch.ones(2))
-        torch.testing.assert_close(lengths, torch.tensor([2, 3]))
 
     def test_fit_without_validation_set(self):
         dataset = random_text_classification_dataset(10)
@@ -268,10 +267,8 @@ class LSTMClassifierTest(unittest.TestCase):
                 return len(self.data)
 
         batches = [
-            (torch.empty(4, 1), torch.empty(4), torch.ones(4),
-             torch.ones(4, dtype=torch.long)),
-            (torch.empty(2, 1), torch.empty(2), torch.ones(2),
-             torch.ones(2, dtype=torch.long)),
+            (torch.empty(4, 1), torch.empty(4), torch.ones(4)),
+            (torch.empty(2, 1), torch.empty(2), torch.ones(2)),
         ]
         optimizer = Mock()
         scheduler = Mock()
@@ -298,10 +295,8 @@ class LSTMClassifierTest(unittest.TestCase):
                 return len(self.data)
 
         batches = [
-            (torch.empty(4, 1), torch.empty(4), torch.ones(4),
-             torch.ones(4, dtype=torch.long)),
-            (torch.empty(2, 1), torch.empty(2), torch.ones(2),
-             torch.ones(2, dtype=torch.long)),
+            (torch.empty(4, 1), torch.empty(4), torch.ones(4)),
+            (torch.empty(2, 1), torch.empty(2), torch.ones(2)),
         ]
 
         with patch('small_text.integrations.pytorch.classifiers.lstm.dataloader', return_value=batches), \
