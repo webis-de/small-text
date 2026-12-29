@@ -654,7 +654,7 @@ class LSTMClassifier(LSTMEmbeddingMixin, PytorchClassifier):
             text = text.to(self.device)
             output = self.model.forward(text)
 
-            predictions[offset:offset+batch_size] = logits_transform(output).to('cpu').numpy()
+            predictions[offset:offset+batch_size] = logits_transform(output).float().to('cpu').numpy()
 
             offset += batch_size
             del text
