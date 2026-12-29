@@ -40,13 +40,14 @@ class LSTM(nn.Module):
     def device(self):
         return list(self.embedding.parameters())[0].device
 
-    def forward(self, x, lengths):
-        x = self._forward_pooled(x, lengths)
+    def forward(self, x):
+        x = self._forward_pooled(x)
         return self._dropout_and_fc(x)
 
-    def _forward_pooled(self, x, lengths):
+    def _forward_pooled(self, x):
         assert x.size(1) == self.max_seq_length
 
+        lengths = x.ne(self.embedding.padding_idx).sum(dim=1)
         if torch.any(lengths == 0):
             raise ValueError('Cannot obtain an LSTM representation for an empty sequence.')
 
